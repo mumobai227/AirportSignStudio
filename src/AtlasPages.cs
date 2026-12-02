@@ -94,13 +94,16 @@ namespace AirportSignStudio
                 using SaveFileDialog dialog = new SaveFileDialog
                 {
                     Filter = "机场标志工程|*.assproj", DefaultExt = "assproj", AddExtension = true,
-                    FileName = string.IsNullOrEmpty(path) ? "AirportSigns.assproj" : Path.GetFileName(path)
+                    FileName = string.IsNullOrEmpty(path) ? "AirportSigns.assproj" : Path.GetFileName(path),
+                    InitialDirectory = string.IsNullOrEmpty(path) ? catalog?.Folder ?? "" : Path.GetDirectoryName(path)
                 };
                 if (dialog.ShowDialog(this) != DialogResult.OK) return false;
                 path = dialog.FileName;
             }
-            try { book.Save(path); return true; }
+            try { book.Save(path); }
             catch (Exception error) { MessageBox.Show(this, error.Message, "工程保存失败"); return false; }
+            catalog?.Remember(path);
+            return true;
         }
 
         bool ConfirmSaveBook()

@@ -101,17 +101,14 @@ namespace AirportSignStudio
 #endif
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             using (GlyphLibrary library = new GlyphLibrary())
-            using (AtlasForm form = new AtlasForm(new SignEngine(library), new AtlasWorkspace()))
-            {
-                form.StartPosition = FormStartPosition.CenterScreen;
-                Application.Run(form);
-            }
+            using (ProjectLauncher launcher = new ProjectLauncher(new SignEngine(library)))
+                Application.Run(launcher);
         }
 
         public MainForm()
         {
             engine = new SignEngine(glyphs);
-            Text = "机场标志工坊 3.27.0 · Airport Sign Studio";
+            Text = "机场标志工坊 3.28.0 · Airport Sign Studio";
             ForeColor = Ink;
             BackColor = StudioTheme.Surface;
             ClientSize = new Size(1380, 820); MinimumSize = new Size(1140, 700); StartPosition = FormStartPosition.CenterScreen;

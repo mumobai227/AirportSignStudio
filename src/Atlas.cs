@@ -411,6 +411,7 @@ namespace AirportSignStudio
         readonly SignEngine engine;
         AtlasWorkspace workspace { get { return book.Current; } }
         readonly AtlasBook book;
+        readonly ProjectCatalog catalog;
         readonly AtlasHistory history;
         readonly AtlasPreview preview = new AtlasPreview();
         readonly SlotEditor editor;
@@ -436,10 +437,12 @@ namespace AirportSignStudio
         Size suggested;
         bool updating;
 
-        public AtlasForm(SignEngine renderer, AtlasWorkspace state)
+        public AtlasForm(SignEngine renderer, AtlasWorkspace state) : this(renderer, new AtlasBook(state), null) { }
+
+        internal AtlasForm(SignEngine renderer, AtlasBook project, ProjectCatalog catalog)
         {
             engine = renderer; editor = new SlotEditor(engine);
-            book = new AtlasBook(state); preview.Workspace = workspace; history = new AtlasHistory(book);
+            book = project; this.catalog = catalog; preview.Workspace = workspace; history = new AtlasHistory(book);
             preview.Book = book;
             preview.BuildPage = page => AtlasLayout.Build(engine, page);
             preview.ActivatePage = index => ChangePage(index, false);
@@ -579,7 +582,8 @@ namespace AirportSignStudio
             file.DropDownItems.Add(Command("另存为…", () => SaveProject(true), "Ctrl+Shift+S"));
             file.DropDownItems.Add(new ToolStripSeparator()); file.DropDownItems.Add(png); file.DropDownItems.Add(pol); file.DropDownItems.Add(svg);
             file.DropDownItems.Add(Command("导出全部拼图…", ExportAll));
-            file.DropDownItems.Add(new ToolStripSeparator()); file.DropDownItems.Add(Command("退出", Close, "Alt+F4"));
+            file.DropDownItems.Add(new ToolStripSeparator());
+            file.DropDownItems.Add(Command(catalog == null ? "退出" : "返回工程列表", Close, "Alt+F4"));
             undo.Click += delegate { UndoRedo(false); }; redo.Click += delegate { UndoRedo(true); };
             edit.DropDownItems.Add(undo); edit.DropDownItems.Add(redo); edit.DropDownItems.Add(new ToolStripSeparator());
             ToolStripMenuItem copyMenu = Command("复制标牌", CopySign, "Ctrl+C"), pasteMenu = Command("粘贴标牌", PasteSign, "Ctrl+V");
@@ -654,7 +658,7 @@ namespace AirportSignStudio
                 if (preview.Painted == null || Math.Max(preview.Painted.Width, preview.Painted.Height) != expected) { paintTimer.Stop(); paintTimer.Start(); }
             }
         }
-        void ProjectTitle() { Text = "拼图编辑器 · " + (string.IsNullOrEmpty(book.ProjectPath) ? "未命名工程" : Path.GetFileName(book.ProjectPath)) + " · Airport Sign Studio 3.27.0"; }
+        void ProjectTitle() { Text = "拼图编辑器 · " + (string.IsNullOrEmpty(book.ProjectPath) ? "未命名工程" : Path.GetFileName(book.ProjectPath)) + " · Airport Sign Studio 3.28.0"; }
         void CommitEdits() { ValidateChildren(); foreach (DataGridView grid in editor.Controls.OfType<DataGridView>()) grid.EndEdit(); }
         void BeginEdit() { CommitEdits(); history.Begin(preview.Selection); }
         void EndEdit() { history.End(preview.Selection); UpdateHistoryButtons(); }
@@ -709,10 +713,11 @@ namespace AirportSignStudio
             {
                 if (open.ShowDialog(this) != DialogResult.OK) return;
                 AtlasBook loaded;
-                try { loaded = AtlasBook.Decode(File.ReadAllText(open.FileName)); loaded.ProjectPath = open.FileName; }
+                try { loaded = AtlasBook.Load(open.FileName); }
                 catch (Exception error) { MessageBox.Show(this, error.Message, "工程读取失败，当前工程未改变"); return; }
                 CommitEdits(); if (!ConfirmSaveBook()) return;
                 LoadBook(loaded);
+                catalog?.Remember(loaded.ProjectPath);
                 status.Text = "已读取：" + open.FileName;
             }
         }
@@ -879,7 +884,7 @@ namespace AirportSignStudio
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             CommitEdits();
-            if (Owner == null && !ConfirmSaveBook()) e.Cancel = true;
+            if ((Owner == null || catalog != null) && !ConfirmSaveBook()) e.Cancel = true;
             base.OnFormClosing(e);
         }
         protected override void Dispose(bool disposing)

@@ -20,6 +20,39 @@ static partial class Verify
         checks++; if (!pass) throw new Exception("FAIL: " + message);
     }
     static void Near(float actual, float expected, string message) { Assert(Math.Abs(actual - expected) < 0.05f, message + " (" + actual + ")"); }
+
+    static void VerifyProjectCatalog(string directory)
+    {
+        string folder = Path.Combine(directory, "project-launcher-" + Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(folder, "工程目录"), nested = Path.Combine(root, "三亚");
+        Directory.CreateDirectory(nested);
+        string single = Path.Combine(root, "深圳.assproj"), multi = Path.Combine(nested, "三亚.assproj");
+        string settings = Path.Combine(folder, "settings", "projects.txt"), lost = Path.Combine(folder, "Moved.assproj");
+        AtlasWorkspace first = new AtlasWorkspace(); first.Slots[0] = new Settings { Text = "SZ" };
+        AtlasBook firstBook = new AtlasBook(first); firstBook.Save(single);
+        AtlasWorkspace second = new AtlasWorkspace(); second.Slots[0] = new Settings { Text = "SY" };
+        AtlasBook secondBook = new AtlasBook(second); secondBook.Pages.Add(new AtlasWorkspace()); secondBook.Save(multi);
+        File.WriteAllText(Path.Combine(nested, "source.txt"), "Non-project file");
+        File.WriteAllText(lost, "Moved project");
+
+        ProjectCatalog catalog = new ProjectCatalog(settings);
+        Assert(catalog.RecentProjects().Length == 0 && catalog.Folder == "", "First launch begins with an empty catalog");
+        catalog.SelectFolder(root);
+        catalog.Remember(single); catalog.Remember(multi); catalog.Remember(single); catalog.Remember(lost);
+        File.Delete(lost);
+        ProjectCatalog reloaded = new ProjectCatalog(settings);
+        Assert(reloaded.Folder == root, "Launcher remembers the selected workspace folder");
+        Assert(reloaded.RecentProjects().SequenceEqual(new[] { single, multi }), "Recent projects are ordered and duplicate and missing paths are filtered");
+        Assert(ProjectCatalog.FindProjects(reloaded.Folder).ToHashSet().SetEquals(new[] { single, multi }), "Launcher scans nested project files only");
+        Assert(ProjectCatalog.FindProjects(Path.Combine(root, "missing")).Length == 0, "A moved folder leaves its remembered path available");
+        AtlasBook loadFirst = AtlasBook.Load(single), loadSecond = AtlasBook.Load(multi);
+        Assert(loadFirst.ProjectPath == single && loadFirst.Pages.Count == 1 && loadFirst.Current.Slots[0].Text == "SZ", "Chooser loads single-page books from the selected path");
+        Assert(loadSecond.ProjectPath == multi && loadSecond.Pages.Count == 2 && loadSecond.Current.Slots[0].Text == "SY", "Chooser loads the complete selected multi-page book");
+        Assert(loadFirst.SavedProject == loadFirst.Encode() && loadSecond.SavedProject == loadSecond.Encode(), "Opened projects start clean for the close prompt");
+        loadFirst.Current.Slots[0].Text = "CHANGED";
+        Assert(loadSecond.Current.Slots[0].Text == "SY" && AtlasBook.Load(single).Current.Slots[0].Text == "SZ", "Switching projects keeps edits isolated until saved");
+        Console.WriteLine("PASS project launcher: discovery, recent projects, restart, book loading and isolation.");
+    }
     static void Throws(Action action, string message)
     {
         bool threw = false; try { action(); } catch (ArgumentException) { threw = true; } Assert(threw, message);
@@ -1215,6 +1248,7 @@ static partial class Verify
                 VerifyCharacterHeights(engine);
                 VerifyDimensionRanges(engine);
                 VerifyAtlasBookAndBatch(engine, directory);
+                VerifyProjectCatalog(directory);
                 VerifyStandOcr(engine, directory);
                 VerifyAtlas(engine, directory);
                 VerifyMergedAtlas(engine, directory);

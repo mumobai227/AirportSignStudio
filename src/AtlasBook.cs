@@ -56,6 +56,13 @@ namespace AirportSignStudio
             }
         }
 
+        public static AtlasBook Load(string path)
+        {
+            AtlasBook book = Decode(File.ReadAllText(path));
+            book.ProjectPath = Path.GetFullPath(path);
+            return book;
+        }
+
         public void Save(string path)
         {
             string text = Encode();
