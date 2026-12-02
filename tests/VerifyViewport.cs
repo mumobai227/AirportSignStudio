@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -7,6 +8,52 @@ using AirportSignStudio;
 
 static partial class Verify
 {
+    static void VerifySatelliteReference(string directory)
+    {
+        string path = Path.Combine(directory, "satellite-fixture.tif");
+        using (Bitmap fixture = new Bitmap(120, 60))
+        {
+            using (Graphics fill = Graphics.FromImage(fixture)) fill.Clear(Color.FromArgb(240, 80, 32));
+            fixture.Save(path, ImageFormat.Tiff);
+        }
+        using SatelliteReference reference = SatelliteReference.Load(path);
+        using (FileStream detached = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert(detached.Length > 0, "TIFF reference releases the source file");
+        Assert(reference.SourceSize == new Size(120, 60), "TIFF reference preserves the source size");
+        RectangleF page = new RectangleF(20, 20, 200, 150);
+        RectangleF initial = reference.Bounds(page);
+        Near(initial.Width, 200, "TIFF fits the page");
+        Near(initial.Height, 100, "TIFF fit preserves aspect ratio");
+        reference.Move(page, 25, -15);
+        RectangleF moved = reference.Bounds(page);
+        Near(moved.Left, initial.Left + 25, "Reference translates independently X");
+        Near(moved.Top, initial.Top - 15, "Reference translates independently Y");
+        PointF anchor = new PointF(90, 70);
+        reference.ZoomAt(page, 2, anchor);
+        RectangleF zoomed = reference.Bounds(page);
+        Near(zoomed.Width, moved.Width * 2, "Reference zoom changes only its scale");
+        Near((anchor.X - zoomed.Left) / zoomed.Width, (anchor.X - moved.Left) / moved.Width, "Reference zoom holds pointer X");
+        Near((anchor.Y - zoomed.Top) / zoomed.Height, (anchor.Y - moved.Top) / moved.Height, "Reference zoom holds pointer Y");
+        reference.Reset();
+        Assert(reference.Bounds(page) == initial, "Reference reset restores original fit");
+
+        using Bitmap result = new Bitmap(240, 190);
+        using Graphics g = Graphics.FromImage(result);
+        g.Clear(Color.Black);
+        reference.Draw(g, page, 0);
+        Assert(result.GetPixel(120, 95).ToArgb() == Color.Black.ToArgb(), "0% opacity hides the reference");
+        reference.Draw(g, page, 50);
+        Color half = result.GetPixel(120, 95);
+        Assert(Math.Abs(half.R - 120) <= 1 && Math.Abs(half.G - 40) <= 1 && Math.Abs(half.B - 16) <= 1, "50% reference opacity blends correctly");
+        reference.ZoomAt(page, 512, new PointF(120, 95));
+        reference.Draw(g, page, 100);
+        Assert(result.GetPixel(120, 95).ToArgb() == Color.FromArgb(240, 80, 32).ToArgb(), "Zoomed TIFF is drawn at full opacity");
+        Assert(result.GetPixel(10, 95).ToArgb() == Color.Black.ToArgb(), "Reference clipped to the page");
+        g.FillRectangle(Brushes.White, 110, 90, 20, 10);
+        Assert(result.GetPixel(120, 95).ToArgb() == Color.White.ToArgb(), "Artwork drawn over the reference");
+        Console.WriteLine("PASS satellite reference: TIFF, fit, movement, anchored zoom, opacity and rendering order.");
+    }
+
     static void VerifyViewportAndMode(SignEngine engine, string directory)
     {
         PreviewViewport view = new PreviewViewport();

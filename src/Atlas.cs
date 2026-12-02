@@ -30,6 +30,11 @@ namespace AirportSignStudio
         AtlasRegion[] dragStart;
         readonly StudioMotion selectionMotion;
         readonly PreviewViewport viewport = new PreviewViewport();
+        SatelliteReference reference;
+        AtlasWorkspace referencePage;
+        bool alignReference, movingReference;
+        internal int ReferenceOpacity = SatelliteReference.DefaultOpacity;
+        internal SatelliteReference ActiveReference => Workspace == referencePage ? reference : null;
         public Action ViewChanged;
         bool panning, spaceHeld;
         Point panStart;
@@ -66,6 +71,18 @@ namespace AirportSignStudio
         {
             strip = Book?.Pages.Count > 1 ? new AtlasStripGeometry(Book.Pages.Select(p => new Size(p.Width, p.Height)).ToArray()) : null;
             if (Workspace != null && neighbouring.Remove(Workspace, out AtlasLayout cached)) cached?.Dispose();
+            if (reference != null && Book != null && !Book.Pages.Contains(referencePage)) SetReference(null);
+        }
+        internal void SetReference(SatelliteReference image)
+        {
+            FinishDrag(false); StopPan(); StopReferenceDrag();
+            reference?.Dispose(); reference = image; referencePage = image == null ? null : Workspace;
+            Invalidate();
+        }
+        internal void SetReferenceAlignment(bool enabled)
+        {
+            alignReference = enabled;
+            if (!enabled) StopReferenceDrag();
         }
         internal void RevealActive()
         {
@@ -81,15 +98,27 @@ namespace AirportSignStudio
         public void ZoomBy(float factor) { SetZoom(Zoom * factor); }
         void ChangedView() { Invalidate(); if (ViewChanged != null) ViewChanged(); }
         void StopPan() { if (!panning) return; panning = false; Capture = false; Cursor = spaceHeld ? Cursors.Hand : Cursors.Default; }
+        void StopReferenceDrag()
+        {
+            if (!movingReference) return;
+            movingReference = false; Capture = false; Cursor = Cursors.Default;
+        }
         protected override void OnResize(EventArgs e) { base.OnResize(e); if (viewport != null) { View(); ChangedView(); } }
         protected override void OnMouseWheel(MouseEventArgs e)
         {
-            if (dragging == null && !panning && (CurrentLayout != null || strip != null))
+            if (dragging == null && !panning && !movingReference && (CurrentLayout != null || strip != null))
             {
-                View();
-                if (strip != null && (ModifierKeys & Keys.Control) == 0)
+                RectangleF page = View();
+                bool control = (ModifierKeys & Keys.Control) != 0;
+                float factor = (float)Math.Pow(1.2, e.Delta / 120.0);
+                if (!control && alignReference && ActiveReference != null && page.Contains(e.Location))
+                {
+                    ActiveReference.ZoomAt(page, factor, e.Location);
+                    Invalidate(); return;
+                }
+                if (strip != null && !control)
                     viewport.Move(0, 100 * StudioTheme.Scale(this) * e.Delta / 120);
-                else viewport.ZoomAt(viewport.Scale * (float)Math.Pow(1.2, e.Delta / 120.0), e.Location);
+                else viewport.ZoomAt(viewport.Scale * factor, e.Location);
                 ChangedView();
             }
             base.OnMouseWheel(e);
@@ -153,6 +182,7 @@ namespace AirportSignStudio
                     if ((x + y) % 2 == 0) g.FillRectangle(b, view.X + x * tile, view.Y + y * tile, tile, tile);
                 g.Restore(clip);
             }
+            if (reference != null && page == referencePage) reference.Draw(g, view, ReferenceOpacity);
             float scale = view.Width / page.Width;
             if (active && Painted != null) g.DrawImage(Painted, view);
             else if (pageLayout != null)
@@ -228,7 +258,7 @@ namespace AirportSignStudio
                 }
             }
         }
-        protected override void Dispose(bool disposing) { if (disposing) { ResetNeighbours(); selectionMotion.Dispose(); } base.Dispose(disposing); }
+        protected override void Dispose(bool disposing) { if (disposing) { ResetNeighbours(); selectionMotion.Dispose(); reference?.Dispose(); } base.Dispose(disposing); }
 
         AtlasDivider DividerAt(Point point, out int index)
         {
@@ -259,7 +289,11 @@ namespace AirportSignStudio
             base.OnMouseDown(e); Focus();
             if (e.Button == MouseButtons.Middle || e.Button == MouseButtons.Left && spaceHeld)
             {
-                FinishDrag(false); panning = true; panStart = e.Location; Capture = true; Cursor = Cursors.Hand; return;
+                FinishDrag(false); StopReferenceDrag(); panning = true; panStart = e.Location; Capture = true; Cursor = Cursors.Hand; return;
+            }
+            if (e.Button == MouseButtons.Left && alignReference && ActiveReference != null && View().Contains(e.Location))
+            {
+                movingReference = true; panStart = e.Location; Capture = true; Cursor = Cursors.SizeAll; return;
             }
             if (strip != null && (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right))
             {
@@ -301,6 +335,11 @@ namespace AirportSignStudio
             {
                 View(); viewport.Move(e.X - panStart.X, e.Y - panStart.Y); panStart = e.Location; ChangedView(); return;
             }
+            if (movingReference)
+            {
+                ActiveReference?.Move(View(), e.X - panStart.X, e.Y - panStart.Y);
+                panStart = e.Location; Invalidate(); return;
+            }
             if (dragging != null)
             {
                 RectangleF view = View(); float scale = view.Width / Workspace.Width;
@@ -310,6 +349,8 @@ namespace AirportSignStudio
                 if (Workspace.MoveDivider(dragging, position) && LayoutChanged != null) LayoutChanged();
                 return;
             }
+            if (!spaceHeld && alignReference && ActiveReference != null && View().Contains(e.Location))
+            { Cursor = Cursors.SizeAll; return; }
             int owner; AtlasDivider hover = DividerAt(e.Location, out owner);
             Cursor = spaceHeld ? Cursors.Hand : hover == null ? Cursors.Default : hover.Vertical ? Cursors.SizeWE : Cursors.SizeNS;
         }
@@ -317,12 +358,13 @@ namespace AirportSignStudio
         {
             base.OnMouseUp(e);
             if (panning && (e.Button == MouseButtons.Middle || e.Button == MouseButtons.Left)) { StopPan(); return; }
+            if (movingReference && e.Button == MouseButtons.Left) { StopReferenceDrag(); return; }
             if (e.Button == MouseButtons.Left) FinishDrag(false);
         }
         protected override void OnMouseCaptureChanged(EventArgs e)
         {
             base.OnMouseCaptureChanged(e);
-            if (!Capture) { panning = false; FinishDrag(false); }
+            if (!Capture) { panning = movingReference = false; FinishDrag(false); }
         }
         public void FinishDrag(bool cancel)
         {
@@ -343,6 +385,7 @@ namespace AirportSignStudio
             base.OnKeyDown(e);
             if (e.KeyCode == Keys.Space) { spaceHeld = true; Cursor = Cursors.Hand; e.Handled = true; return; }
             if (e.KeyCode == Keys.Escape && panning) { StopPan(); e.Handled = true; return; }
+            if (e.KeyCode == Keys.Escape && movingReference) { StopReferenceDrag(); e.Handled = true; return; }
             if (Workspace == null || CurrentLayout == null || SelectSlot == null) return;
             if (e.KeyCode == Keys.Escape && dragging != null)
             {
@@ -360,7 +403,7 @@ namespace AirportSignStudio
             e.Handled = true;
         }
         protected override void OnKeyUp(KeyEventArgs e) { if (e.KeyCode == Keys.Space) { spaceHeld = false; StopPan(); Cursor = Cursors.Default; } base.OnKeyUp(e); }
-        protected override void OnLostFocus(EventArgs e) { spaceHeld = false; StopPan(); base.OnLostFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { spaceHeld = false; StopPan(); StopReferenceDrag(); base.OnLostFocus(e); }
     }
 
     public sealed partial class AtlasForm : DpiForm
@@ -492,7 +535,8 @@ namespace AirportSignStudio
             footer.Controls.Add(information); footer.Controls.Add(zoomTools); footer.Controls.Add(status);
             preview.Dock = DockStyle.Fill; preview.SelectSlot = SelectPreview; preview.LayoutChanged = RefreshAtlas;
             preview.LayoutEditStarted = BeginEdit; preview.LayoutEditEnded = EndEdit;
-            right.Controls.Add(preview); right.Controls.Add(footer); right.Controls.Add(regions); right.Controls.Add(layoutOptions);
+            BuildReferenceTools();
+            right.Controls.Add(preview); right.Controls.Add(footer); right.Controls.Add(referenceTools); right.Controls.Add(regions); right.Controls.Add(layoutOptions);
             Controls.Add(right); Controls.Add(left); Controls.Add(top);
             MainMenuStrip = CreateMenus(); Controls.Add(MainMenuStrip);
 
@@ -547,7 +591,11 @@ namespace AirportSignStudio
             view.DropDownItems.Add(Command("缩小预览", () => preview.ZoomBy(1 / 1.2f), "Ctrl+−"));
             view.DropDownItems.Add(Command("适合窗口", preview.FitView, "Ctrl+0"));
             view.DropDownItems.Add(Command("实际大小 · 100%", () => preview.SetZoom(1), "Ctrl+1"));
-            view.DropDownOpening += delegate { layoutMenu.Checked = layoutOptions.Expanded; };
+            view.DropDownItems.Add(new ToolStripSeparator());
+            view.DropDownItems.Add(Command("导入卫星底图…", OpenSatelliteReference));
+            ToolStripMenuItem removeReference = Command("移除卫星底图", RemoveSatelliteReference);
+            view.DropDownItems.Add(removeReference);
+            view.DropDownOpening += delegate { layoutMenu.Checked = layoutOptions.Expanded; removeReference.Enabled = preview.ActiveReference != null; };
             sign.DropDownItems.Add(Command("批量生成…", OpenBatch)); sign.DropDownItems.Add(new ToolStripSeparator());
             sign.DropDownItems.Add(Command("标牌配色…", OpenColors)); sign.DropDownItems.Add(Command("油漆 / 磨损…", OpenPaint));
             ToolStripMenuItem pages = new ToolStripMenuItem("拼图");
@@ -606,7 +654,7 @@ namespace AirportSignStudio
                 if (preview.Painted == null || Math.Max(preview.Painted.Width, preview.Painted.Height) != expected) { paintTimer.Stop(); paintTimer.Start(); }
             }
         }
-        void ProjectTitle() { Text = "拼图编辑器 · " + (string.IsNullOrEmpty(book.ProjectPath) ? "未命名工程" : Path.GetFileName(book.ProjectPath)) + " · Airport Sign Studio 3.26.3"; }
+        void ProjectTitle() { Text = "拼图编辑器 · " + (string.IsNullOrEmpty(book.ProjectPath) ? "未命名工程" : Path.GetFileName(book.ProjectPath)) + " · Airport Sign Studio 3.27.0"; }
         void CommitEdits() { ValidateChildren(); foreach (DataGridView grid in editor.Controls.OfType<DataGridView>()) grid.EndEdit(); }
         void BeginEdit() { CommitEdits(); history.Begin(preview.Selection); }
         void EndEdit() { history.End(preview.Selection); UpdateHistoryButtons(); }
@@ -671,6 +719,7 @@ namespace AirportSignStudio
         void LoadWorkspace(AtlasWorkspace loaded) { LoadBook(new AtlasBook(loaded)); }
         void LoadBook(AtlasBook loaded)
         {
+            preview.SetReference(null);
             book.Restore(loaded.Pages, loaded.Active);
             book.ProjectPath = loaded.ProjectPath; book.SavedProject = loaded.SavedProject;
             multiple.Checked = false; copied = null; paste.Enabled = false;
@@ -792,7 +841,7 @@ namespace AirportSignStudio
             {
                 recommend.Enabled = false; status.Text = error.Message; density.Text = "请调整画布"; detail.Text = "";
             }
-            SyncExportMode(); UpdateZoom(); preview.Invalidate();
+            SyncExportMode(); SyncReferenceTools(); UpdateZoom(); preview.Invalidate();
         }
         void UpdateDetails()
         {

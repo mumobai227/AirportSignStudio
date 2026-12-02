@@ -1226,6 +1226,7 @@ static partial class Verify
                 VerifyTypeColors(engine, directory);
                 VerifyBaseColors(engine, directory);
                 VerifyViewportAndMode(engine, directory);
+                VerifySatelliteReference(directory);
                 PaintReferenceComparison(engine, directory);
             }
             string result = "PASS: " + checks + " assertions. Existing artwork/layout/project/total POL/bleed checks; v3.7 PSD brush/particle material, reference warm yellow toggle, no paint loss in reference preset, deterministic settings, adjustable texture and direction, transparent wear, no added alpha, unchanged UV, persisted new settings, v3.6 project defaults, direct PNG + POL and locked-file rollback.\nGUI and simulator acceptance tracked separately.\n";

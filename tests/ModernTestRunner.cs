@@ -5,6 +5,18 @@ static class ModernTestRunner
 {
     [STAThread] static int Main(string[] args)
     {
+        if (args[0] == "--satellite-check")
+        {
+            foreach (string path in args.Skip(1))
+            {
+                using var reference = AirportSignStudio.SatelliteReference.Load(path);
+                using var preview = new System.Drawing.Bitmap(1024, 1024);
+                using var graphics = System.Drawing.Graphics.FromImage(preview);
+                reference.Draw(graphics, graphics.VisibleClipBounds, 100);
+                Console.WriteLine($"{reference.Name}: {reference.SourceSize.Width} × {reference.SourceSize.Height}, centre {preview.GetPixel(512, 512)}");
+            }
+            return 0;
+        }
         if (args[0] == "--chart-ocr-check")
         {
             foreach (string path in args.Skip(1))
