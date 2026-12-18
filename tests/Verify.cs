@@ -1206,6 +1206,31 @@ static partial class Verify
                 Sample(engine, ground, "01_ground_direction_above", directory, 1024);
                 ground.GroundStyle = "位置"; ground.Text = "A12";
                 Sample(engine, ground, "01_ground_location_A12", directory, 1024);
+                Settings yellowLocation = ground.Copy();
+                yellowLocation.GroundStyle = Settings.YellowGroundLocation;
+                yellowLocation.Text = "T";
+                yellowLocation.Arrow = "无";
+                Settings blackLocation = yellowLocation.Copy();
+                blackLocation.GroundStyle = "位置";
+                using (SignDocument normal = engine.Build(blackLocation))
+                using (SignDocument yellow = engine.Build(yellowLocation))
+                {
+                    Assert(yellow.Width == normal.Width && yellow.Height == normal.Height &&
+                        yellow.Shapes.Count == normal.Shapes.Count, "Yellow ground location inherits location geometry and has no arrow");
+                    Assert(yellow.Shapes.Select(s => s.Fill).SequenceEqual(new[] { SignEngine.Black, SignEngine.Yellow, SignEngine.Black }),
+                        "Yellow ground location has a black rim, yellow face and black letter");
+                    Assert(yellow.Shapes[1].Path.GetBounds().Left == 100, "Yellow ground location uses the 0.10 m border");
+                }
+                Sample(engine, yellowLocation, "01_ground_location_yellow_T", directory, 1024);
+                AtlasWorkspace locationAtlas = new AtlasWorkspace { Width = 512, Height = 512, XPlane = true, PolPrefix = "YellowLocation" };
+                locationAtlas.Slots[0] = yellowLocation.Copy();
+                AtlasBook locationBook = AtlasBook.Decode(new AtlasBook(locationAtlas).Encode());
+                Assert(locationBook.Current.Slots[0].GroundStyle == Settings.YellowGroundLocation,
+                    "Yellow ground location survives copies and project round trips");
+                string locationFolder = Path.Combine(directory, "yellow-location-" + Guid.NewGuid().ToString("N"));
+                locationBook.ExportAll(engine, locationFolder);
+                Assert(File.Exists(Path.Combine(locationFolder, "01_YellowLocation_atlas.png")) &&
+                    File.Exists(Path.Combine(locationFolder, "01_YellowLocation.pol")), "Yellow ground location exports PNG and POL");
                 ground.GroundStyle = "强制指令"; ground.Text = "09L-27R";
                 Sample(engine, ground, "01_ground_mandatory", directory, 1024);
                 ground.CharacterHeight = 2000;

@@ -25,6 +25,9 @@ namespace AirportSignStudio
 
     public sealed class Settings
     {
+        internal const string YellowGroundLocation = "位置（黄底黑边）";
+        internal static readonly string[] GroundStyles = { "方向", "位置", YellowGroundLocation, "强制指令" };
+
         public AssetKind Kind = AssetKind.GroundTaxi;
         public string Text = "A1";
         public string GroundStyle = "方向";
@@ -422,8 +425,9 @@ namespace AirportSignStudio
             var widths = SideWidths(s, content, pad, minimumPad);
             SizeF size = BoardSize(doc, s, widths.Auto, ch + pad * 2, widths.Minimum, ch + minimumPad * 2, minimumPad);
             doc.Width = size.Width; doc.Height = size.Height;
-            Color bg = mandatory ? Red : direction ? Yellow : Black;
-            Color fg = mandatory ? White : direction ? Black : Yellow;
+            bool yellow = direction || s.GroundStyle == Settings.YellowGroundLocation;
+            Color bg = mandatory ? Red : yellow ? Yellow : Black;
+            Color fg = mandatory ? White : yellow ? Black : Yellow;
             doc.Rect(0, 0, doc.Width, doc.Height, s.Border ? fg : bg, s.Border ? ColorRole.Border : ColorRole.Background);
             doc.Rect(edge, edge, doc.Width - edge * 2, doc.Height - edge * 2, bg);
             float startX = ContentLeft(s, doc.Width, content), startY = (doc.Height - ch) / 2;

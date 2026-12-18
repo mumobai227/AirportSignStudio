@@ -108,7 +108,7 @@ namespace AirportSignStudio
         public MainForm()
         {
             engine = new SignEngine(glyphs);
-            Text = "机场标志工坊 3.28.0 · Airport Sign Studio";
+            Text = "机场标志工坊 3.29.0 · Airport Sign Studio";
             ForeColor = Ink;
             BackColor = StudioTheme.Surface;
             ClientSize = new Size(1380, 820); MinimumSize = new Size(1140, 700); StartPosition = FormStartPosition.CenterScreen;
@@ -281,7 +281,12 @@ namespace AirportSignStudio
 
             if (kind == AssetKind.GroundTaxi)
             {
-                Choice("标志类型", new[] { "方向", "位置", "强制指令" }, current.GroundStyle, v => { current.GroundStyle = v; BeginInvoke(new Action(() => SelectKind(kind))); });
+                Choice("标志类型", Settings.GroundStyles, current.GroundStyle, v =>
+                {
+                    current.GroundStyle = v;
+                    if (v == Settings.YellowGroundLocation) current.Border = true;
+                    BeginInvoke(new Action(() => SelectKind(kind)));
+                });
                 if (current.GroundStyle == "方向")
                 {
                     Choice("箭头方向", new[] { "←", "↖", "↑", "↗", "→" }, current.Arrow, v => current.Arrow = v);

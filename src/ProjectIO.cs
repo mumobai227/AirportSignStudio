@@ -120,7 +120,7 @@ namespace AirportSignStudio
                 Require(s.Kind == AssetKind.GroundOther && s.OtherStyle == "机型文字"
                     ? Range(s.CharacterHeight, 100, 8000) : SignEngine.CharacterHeightPresets(s.Kind).Contains(s.CharacterHeight));
                 string[] styles = { "方向", "位置", "强制指令" }, arrows = { "无", "←", "↖", "↑", "↗", "→", "↘", "↓", "↙" };
-                Require(styles.Contains(s.GroundStyle) && arrows.Contains(s.Arrow) && new[] { "MAX SPAN", "HP", "NO ENTRY", "机型文字" }.Contains(s.OtherStyle));
+                Require(Settings.GroundStyles.Contains(s.GroundStyle) && arrows.Contains(s.Arrow) && new[] { "MAX SPAN", "HP", "NO ENTRY", "机型文字" }.Contains(s.OtherStyle));
                 Require(s.Text != null && s.Latitude != null && s.Longitude != null && s.Panels.Count <= 6 &&
                     s.Panels.All(a => a != null && a.Text != null && styles.Contains(a.Kind) && arrows.Contains(a.Arrow) && Range(a.Width, -float.MaxValue, float.MaxValue)));
             }

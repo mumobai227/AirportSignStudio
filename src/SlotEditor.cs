@@ -270,7 +270,12 @@ namespace AirportSignStudio
             }
             if (s.Kind == AssetKind.GroundTaxi)
             {
-                Choice("标志类型", new[] { "方向", "位置", "强制指令" }, s.GroundStyle, v => { s.GroundStyle = v; Later(); });
+                Choice("标志类型", Settings.GroundStyles, s.GroundStyle, v =>
+                {
+                    s.GroundStyle = v;
+                    if (v == Settings.YellowGroundLocation) s.Border = true;
+                    Later();
+                });
                 if (s.GroundStyle == "方向")
                 {
                     Choice("箭头", new[] { "←", "↖", "↑", "↗", "→" }, s.Arrow, v => s.Arrow = v);

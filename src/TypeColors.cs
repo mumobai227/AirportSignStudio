@@ -46,7 +46,12 @@ namespace AirportSignStudio
         }
         public static SignColorType For(Settings settings)
         {
-            if (settings.Kind == AssetKind.GroundTaxi) return settings.GroundStyle == "位置" ? SignColorType.GroundLocation : settings.GroundStyle == "强制指令" ? SignColorType.GroundMandatory : SignColorType.GroundDirection;
+            if (settings.Kind == AssetKind.GroundTaxi)
+            {
+                if (settings.GroundStyle == "位置" || settings.GroundStyle == Settings.YellowGroundLocation)
+                    return SignColorType.GroundLocation;
+                return settings.GroundStyle == "强制指令" ? SignColorType.GroundMandatory : SignColorType.GroundDirection;
+            }
             if (settings.Kind == AssetKind.GroundStand) return SignColorType.GroundStand;
             if (settings.Kind == AssetKind.StandSign) return SignColorType.StandSign;
             if (settings.Kind == AssetKind.TaxiSign) return Panel(settings.Panels.Count == 0 ? "方向" : settings.Panels[0].Kind);

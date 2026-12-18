@@ -1,11 +1,11 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$checkRoot = Join-Path $projectRoot 'validation_v3_28_0\portable_smoke'
+$checkRoot = Join-Path $projectRoot 'validation_v3_29_0\portable_smoke'
 $appDirectory = Join-Path $checkRoot '仅一个文件 portable'
 $cacheDirectory = Join-Path $checkRoot 'runtime-cache'
 $emptyRuntime = Join-Path $checkRoot 'empty-runtime'
 New-Item -ItemType Directory -Path $appDirectory, $cacheDirectory, $emptyRuntime -Force | Out-Null
-$source = Join-Path $projectRoot 'release_v3_28_0\AirportSignStudio.exe'
+$source = Join-Path $projectRoot 'release_v3_29_0\AirportSignStudio.exe'
 $executable = Join-Path $appDirectory '机场标志工坊.exe'
 Copy-Item -LiteralPath $source -Destination $executable -Force
 if (@(Get-ChildItem -LiteralPath $appDirectory -Force).Count -ne 1) { throw 'Smoke directory must contain only the executable.' }
